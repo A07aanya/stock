@@ -363,7 +363,7 @@ function waterfall(gross, parts, net) {
   const bar = (a, b, color, label, val, tipTxt, bold) => {
     const x0 = Math.min(x(a), x(b)), w = Math.max(2, Math.abs(x(b) - x(a)));
     const r = `<g data-tip="${esc(tipTxt)}"><rect x="0" y="${y}" width="${W}" height="${rowH}" fill="transparent"/>
-      <text x="${padL - 12}" y="${y + rowH / 2 + 5}" text-anchor="end" font-size="13" fill="var(--ink-2)" ${bold ? 'font-weight="600" fill="var(--ink)"' : ''}>${label}</text>
+      <text x="${padL - 12}" y="${y + rowH / 2 + 5}" text-anchor="end" font-size="13" fill="${bold ? 'var(--ink)' : 'var(--ink-2)'}" ${bold ? 'font-weight="600"' : ''}>${label}</text>
       <rect x="${x0}" y="${y + 8}" width="${w}" height="${rowH - 16}" rx="4" fill="${color}"/>
       <text x="${Math.max(x(a), x(b)) + 8}" y="${y + rowH / 2 + 5}" font-size="13" class="num" fill="var(--ink)" ${bold ? 'font-weight="600"' : ''}>${val}</text></g>`;
     y += rowH; return r;
