@@ -300,7 +300,7 @@ const Hisaab = (() => {
   // ---------- CSV ----------
   function parseCSV(text) {
     const rows = []; let row = [], f = '', q = false;
-    text = String(text).replace(/^﻿/, '');
+    text = String(text).replace(/^\uFEFF/, '');
     for (let i = 0; i < text.length; i++) {
       const c = text[i];
       if (q) {
