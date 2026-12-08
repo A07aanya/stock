@@ -1,0 +1,8 @@
+{
+  "name": "hisaab",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Your trades, honestly counted: true P&L after charges, capital-gains tax lots and trading habits from a broker tradebook. Runs in the browser.",
+  "scripts": { "test": "node tests/engine.test.js", "build": "node build.mjs", "start": "node serve.mjs" },
+  "license": "MIT"
+}

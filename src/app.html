@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hisaab — your trades, honestly counted</title>
+<meta name="description" content="Upload your broker tradebook and see your real P&L after STT, exchange fees, GST, stamp duty and DP charges, your capital-gains tax lots, and an honest read on how you trade. Runs entirely in your browser.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%239E1B1F'/><text x='16' y='23' font-size='18' text-anchor='middle' fill='%23EEF1EA' font-family='serif'>ह</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=Tiro+Devanagari+Hindi&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  :root{
+    --paper:#EEF1EA; --paper-2:#E3E8DE; --sheet:#F8FAF5; --rule:#C9D3C4; --rule-2:#AEBBA9;
+    --ink:#17213A; --ink-2:#47506A; --ink-3:#6B7389;
+    --red:#9E1B1F; --red-soft:#F3DCD9; --green:#1E6B47; --green-soft:#D7EADF; --mark:#F2D04B;
+    --shadow-1:0 1px 0 rgba(23,33,58,.06),0 2px 6px -2px rgba(23,33,58,.10),0 12px 28px -14px rgba(23,33,58,.22);
+    --shadow-2:0 1px 0 rgba(23,33,58,.08),0 6px 14px -6px rgba(23,33,58,.18),0 28px 60px -30px rgba(23,33,58,.40);
+  }
+  html{background:var(--paper);color:var(--ink);}
+  body{font-family:'IBM Plex Sans',system-ui,sans-serif;font-size:16px;line-height:1.55;font-feature-settings:"tnum" 1,"lnum" 1;-webkit-font-smoothing:antialiased;}
+  .display{font-family:'Bricolage Grotesque',system-ui,sans-serif;letter-spacing:-.02em;}
+  .deva{font-family:'Tiro Devanagari Hindi',serif;}
+  .num{font-variant-numeric:tabular-nums lining-nums;white-space:nowrap;}
+  .pos{color:var(--green);} .neg{color:var(--red);}
+  a{color:inherit;}
+  .link{text-decoration:underline;text-decoration-color:var(--rule-2);text-underline-offset:3px;}
+  .link:hover{text-decoration-color:var(--ink);}
+  :focus-visible{outline:2.5px solid var(--ink);outline-offset:2px;border-radius:4px;}
+
+  .btn{display:inline-flex;align-items:center;gap:.5rem;border-radius:10px;padding:.8rem 1.15rem;font-weight:600;cursor:pointer;
+       transition:transform .12s ease, background-color .15s ease, box-shadow .15s ease;border:1.5px solid transparent;}
+  .btn:active{transform:translateY(1px);}
+  .btn-ink{background:var(--ink);color:var(--sheet);box-shadow:0 1px 0 rgba(255,255,255,.12) inset,0 6px 16px -8px rgba(23,33,58,.6);}
+  .btn-ink:hover{background:#0F1730;}
+  .btn-line{border-color:var(--ink);color:var(--ink);background:transparent;}
+  .btn-line:hover{background:var(--sheet);}
+  .btn-sm{padding:.45rem .8rem;border-radius:8px;font-size:.9rem;}
+
+  /* The bahi: red-bound ruled ledger */
+  .bahi{position:relative;background:var(--sheet);border-radius:6px 14px 14px 6px;box-shadow:var(--shadow-2);
+        background-image:repeating-linear-gradient(to bottom,transparent 0,transparent 39px,var(--rule) 39px,var(--rule) 40px);}
+  .bahi::before{content:"";position:absolute;left:0;top:0;bottom:0;width:18px;border-radius:6px 0 0 6px;
+        background:linear-gradient(90deg,#7E1418,var(--red) 60%,#B32A2E);box-shadow:inset -2px 0 0 rgba(0,0,0,.18);}
+  .bahi::after{content:"";position:absolute;left:74px;top:0;bottom:0;width:1px;background:rgba(158,27,31,.35);}
+  .bahi-row{display:grid;grid-template-columns:56px 1fr auto;align-items:center;height:40px;padding-right:22px;}
+  .bahi-row .k{padding-left:30px;font-size:.78rem;color:var(--ink-3);}
+  .bahi-row .l{padding-left:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;}
+  @media (max-width:520px){.bahi-row{grid-template-columns:30px 1fr auto;padding-right:14px;font-size:.92rem;}.bahi-row .k{visibility:hidden;padding:0;}.bahi::after{left:44px;}.bahi-row .l{padding-left:22px;}}
+  .bahi-row.in{opacity:0;transform:translateX(-6px);animation:inkIn .45s ease forwards;}
+  @keyframes inkIn{to{opacity:1;transform:none;}}
+  .total-line{border-top:2px solid var(--ink);box-shadow:0 3px 0 -1px var(--sheet),0 4px 0 -1px var(--ink);}
+  .mark{background:linear-gradient(transparent 55%,var(--mark) 55%,var(--mark) 92%,transparent 92%);padding:0 .15em;}
+
+  .sheet{background:var(--sheet);border-radius:14px;box-shadow:var(--shadow-1);}
+  .ruled > * + *{border-top:1px solid var(--rule);}
+  table.ledger{width:100%;border-collapse:collapse;font-size:.92rem;}
+  table.ledger th{font-weight:500;color:var(--ink-3);text-align:right;padding:.55rem .75rem;border-bottom:1.5px solid var(--ink);white-space:nowrap;}
+  table.ledger th:first-child,table.ledger td:first-child{text-align:left;}
+  table.ledger td{padding:.55rem .75rem;text-align:right;border-bottom:1px solid var(--rule);white-space:nowrap;}
+  table.ledger tr.sum td{border-top:1.5px solid var(--ink);border-bottom:none;font-weight:600;}
+  table.ledger tbody tr:hover td{background:var(--paper);}
+  table.method td,table.method th{white-space:normal;text-align:left;vertical-align:top;}
+  table.method{min-width:640px;}
+  .tabs{display:flex;gap:.25rem;overflow-x:auto;scrollbar-width:none;}
+  .tab{padding:.6rem .95rem;border-radius:9px 9px 0 0;color:var(--ink-2);font-weight:500;white-space:nowrap;cursor:pointer;border:1.5px solid transparent;border-bottom:none;}
+  .tab[aria-selected="true"]{background:var(--sheet);color:var(--ink);border-color:var(--rule);box-shadow:0 -4px 12px -8px rgba(23,33,58,.25);}
+  .field{display:flex;flex-direction:column;gap:.3rem;font-size:.85rem;color:var(--ink-2);}
+  .field input,.field select{font:inherit;font-size:1rem;color:var(--ink);background:var(--sheet);border:1.5px solid var(--rule-2);border-radius:8px;padding:.55rem .7rem;}
+  .field input:focus,.field select:focus{outline:none;border-color:var(--ink);box-shadow:0 0 0 3px rgba(23,33,58,.12);}
+  .drop{border:2px dashed var(--rule-2);border-radius:14px;transition:background-color .15s ease,border-color .15s ease;}
+  .drop.over{border-color:var(--ink);background:var(--sheet);}
+  .finding{display:grid;grid-template-columns:8px 1fr;gap:1rem;padding:1rem 0;}
+  .finding .bar{border-radius:4px;}
+  .tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--sheet);font-size:.82rem;padding:.45rem .6rem;border-radius:7px;box-shadow:var(--shadow-1);z-index:50;opacity:0;transition:opacity .1s ease;max-width:260px;}
+  .chip{display:inline-flex;align-items:center;gap:.4rem;font-size:.82rem;padding:.25rem .6rem;border-radius:999px;background:var(--paper-2);color:var(--ink-2);}
+  .hidden{display:none!important;}
+  @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;}.bahi-row.in{opacity:1;transform:none;}}
+  @media print{
+    header,#hero,#facts,#leaves,#method,.no-print,.tabs,footer{display:none!important;}
+    .panel{display:block!important;break-inside:avoid;}
+    .sheet{box-shadow:none;border:1px solid var(--rule);}
+    html,body{background:#fff;}
+  }
+</style>
+</head>
+<body class="min-h-screen">
+<div id="tip" class="tip" role="status" aria-live="polite"></div>
+
+<header class="max-w-6xl mx-auto px-5 pt-6 pb-2 flex items-center justify-between gap-4">
+  <a href="#" class="flex items-baseline gap-2" aria-label="Hisaab home">
+    <span class="deva text-3xl text-[color:var(--red)] leading-none">हिसाब</span>
+    <span class="display font-bold text-xl">Hisaab</span>
+  </a>
+  <nav class="hidden md:flex items-center gap-6 text-[0.95rem] text-[color:var(--ink-2)]">
+    <a class="link" href="#calc-anchor">Cost calculator</a>
+    <a class="link" href="#method">How it's calculated</a>
+    <a class="link" href="https://github.com/A07aanya/hisaab" rel="noopener">Source</a>
+  </nav>
+  <span class="chip hidden sm:inline-flex"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>Files never leave your device</span>
+</header>
+
+<main>
+<!-- HERO -->
+<section id="hero" class="max-w-6xl mx-auto px-5 pt-10 md:pt-16 pb-14 grid md:grid-cols-[1.05fr_.95fr] gap-12 items-center">
+  <div>
+    <h1 class="display font-extrabold text-[2.6rem] leading-[1.04] md:text-[3.6rem] max-w-[15ch]">Your broker shows what you made. Hisaab shows what you kept.</h1>
+    <p class="mt-6 text-lg text-[color:var(--ink-2)] max-w-[52ch]">Drop in your tradebook. See your real profit after every rupee of STT, exchange fees, GST, stamp duty and DP charges, your capital-gains tax lots for the ITR, and an honest read on how you trade.</p>
+    <div id="drop" class="drop mt-8 p-5 md:p-6">
+      <div class="flex flex-wrap items-center gap-3">
+        <label class="btn btn-ink" for="file">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 16V4M6 10l6-6 6 6"/><path d="M4 20h16"/></svg>
+          Upload tradebook CSV
+        </label>
+        <input id="file" type="file" accept=".csv,.txt,text/csv" class="sr-only">
+        <button id="sample" class="btn btn-line" type="button">Try the sample tradebook</button>
+      </div>
+      <p class="mt-4 text-sm text-[color:var(--ink-3)]">Or drag the file here. Works with the Zerodha Console tradebook and most broker CSVs with date, symbol, buy/sell, quantity and price. <a class="link" id="tpl" href="#">Download a template</a>.</p>
+      <p id="err" class="mt-3 text-sm neg hidden" role="alert"></p>
+    </div>
+  </div>
+  <figure aria-label="Sample account statement">
+    <div class="bahi pt-[40px] pb-[20px]" id="bahi"></div>
+    <figcaption class="mt-3 text-sm text-[color:var(--ink-3)] pl-1">From the sample tradebook, FY 2026-27: fictional trades, real charge rules.</figcaption>
+  </figure>
+</section>
+
+<!-- FACTS -->
+<section id="facts" class="border-y border-[color:var(--rule)] bg-[color:var(--paper-2)]">
+  <div class="max-w-6xl mx-auto px-5 py-8 grid md:grid-cols-[auto_1fr] gap-x-10 gap-y-3 items-baseline">
+    <p class="display font-bold text-4xl md:text-5xl num">87.7%</p>
+    <p class="text-[1.05rem] max-w-[68ch]">of individual F&amp;O traders lost money in FY26, about ₹91,685 crore in all. Before transaction costs, that share was 82.1%: charges alone moved one trader in eighteen from profit into loss. <a class="link text-[color:var(--ink-3)]" href="https://www.sebi.gov.in/sebi_data/attachdocs/aug-2026/1787233506209.pdf" rel="noopener">SEBI, Aug 2026</a></p>
+  </div>
+</section>
+
+<!-- WHAT BROKERS LEAVE OUT -->
+<section id="leaves" class="max-w-6xl mx-auto px-5 py-14">
+  <h2 class="display font-bold text-2xl md:text-3xl max-w-[30ch]">Three things trading apps leave for you to work out</h2>
+  <div class="mt-8 grid md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[color:var(--rule)]">
+    <div class="py-5 md:py-0 md:pr-8">
+      <h3 class="font-semibold text-lg">Costs show up after the trade</h3>
+      <p class="mt-2 text-[color:var(--ink-2)]">P&amp;L screens lead with price movement. STT went up again on 1 April 2026 (options 0.15%, futures 0.05%), and the contract note is where most people first see it. Hisaab nets every charge against every trade, and the calculator shows your breakeven before you click buy.</p>
+    </div>
+    <div class="py-5 md:py-0 md:px-8">
+      <h3 class="font-semibold text-lg">Tax is assembled by hand</h3>
+      <p class="mt-2 text-[color:var(--ink-2)]">Delivery, intraday and F&amp;O are taxed three different ways, and the 12-month line is counted per lot. Hisaab does FIFO lot matching, separates STCG, LTCG, speculative and non-speculative income, and applies set-off and the ₹1.25 lakh exemption.</p>
+    </div>
+    <div class="py-5 md:py-0 md:pl-8">
+      <h3 class="font-semibold text-lg">Nobody shows you your habits</h3>
+      <p class="mt-2 text-[color:var(--ink-2)]">The UK regulator found that engagement features push people to trade more and take more risk. Hisaab looks the other way: trades opened minutes after a loss, size bumped up after a loss, winners that costs turned into losers.</p>
+    </div>
+  </div>
+</section>
+
+<!-- RESULTS -->
+<section id="results" class="hidden max-w-6xl mx-auto px-5 pb-16 pt-6" aria-live="polite">
+  <div class="no-print flex flex-wrap items-end gap-4 justify-between">
+    <div>
+      <p class="text-sm text-[color:var(--ink-3)]" id="fileMeta"></p>
+      <h2 class="display font-bold text-2xl md:text-[2rem] mt-1 max-w-[34ch]" id="headline"></h2>
+    </div>
+    <div class="flex flex-wrap items-end gap-3">
+      <label class="field">Financial year<select id="fy"></select></label>
+      <label class="field">Brokerage plan<select id="plan"></select></label>
+      <button class="btn btn-line btn-sm" id="again" type="button">Load another file</button>
+    </div>
+  </div>
+  <div id="warnings" class="mt-5"></div>
+  <div class="tabs mt-6 border-b border-[color:var(--rule)]" role="tablist" id="tabs"></div>
+  <div class="sheet rounded-tl-none p-5 md:p-8" id="panels"></div>
+</section>
+
+<!-- CALCULATOR (always available) -->
+<section id="calc-anchor" class="max-w-6xl mx-auto px-5 pb-16">
+  <div class="sheet p-5 md:p-8" id="calcStandalone"></div>
+</section>
+
+<!-- METHOD -->
+<section id="method" class="max-w-6xl mx-auto px-5 pb-20">
+  <h2 class="display font-bold text-2xl md:text-3xl">How it's calculated</h2>
+  <div class="mt-6 grid gap-8">
+    <div class="overflow-x-auto">
+      <table class="ledger method">
+        <thead><tr><th>Charge</th><th>Delivery</th><th>Intraday</th><th>Futures</th><th>Options</th></tr></thead>
+        <tbody>
+          <tr><td>STT</td><td>0.1% buy &amp; sell</td><td>0.025% sell</td><td>0.05% sell</td><td>0.15% sell, on premium</td></tr>
+          <tr><td>STT before 1 Apr 2026</td><td>same</td><td>same</td><td>0.02% (0.0125% before Oct 2024)</td><td>0.1% (0.0625% before Oct 2024)</td></tr>
+          <tr><td>NSE transaction</td><td>0.00307%</td><td>0.00307%</td><td>0.00183%</td><td>0.03553%</td></tr>
+          <tr><td>BSE transaction</td><td>0.00375%</td><td>0.00375%</td><td>0</td><td>0.0325%</td></tr>
+          <tr><td>Stamp duty (buy)</td><td>0.015%</td><td>0.003%</td><td>0.002%</td><td>0.003%</td></tr>
+          <tr><td>SEBI fee</td><td colspan="4">₹10 per crore</td></tr>
+          <tr><td>GST</td><td colspan="4">18% of brokerage + exchange + SEBI fee</td></tr>
+          <tr><td>DP charge</td><td>₹15.34 per scrip per sell day</td><td colspan="3">none</td></tr>
+        </tbody>
+      </table>
+      <p class="mt-3 text-sm text-[color:var(--ink-3)]">Older trades use the exchange rates in force on their date (Apr 2023, Apr 2024 and Oct 2024 revisions). Brokerage follows the plan you pick; the Zerodha plan is ₹0 delivery, ₹20 or 0.03% intraday and futures, ₹20 per options order.</p>
+    </div>
+    <div class="text-[color:var(--ink-2)] grid md:grid-cols-3 gap-6 md:gap-10 text-[0.97rem]">
+      <p><strong class="text-[color:var(--ink)]">Matching.</strong> Shares bought and sold the same day are intraday; everything else is matched first-in, first-out. F&amp;O is matched per contract, long or short.</p>
+      <p><strong class="text-[color:var(--ink)]">Tax.</strong> STCG 20% and LTCG 12.5% for sales from 23 Jul 2024 (15% and 10% before), ₹1.25 lakh LTCG exemption from FY 2024-25. STT is not deducted from capital gains; other charges are. Intraday and F&amp;O are business income at your slab rate.</p>
+      <p><strong class="text-[color:var(--ink)]">Limits.</strong> Estimates, not a filed return. Your contract notes are the final word. Not covered: grandfathered pre-2018 cost, corporate actions, option exercise STT, surcharge. Not investment advice.</p>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer class="border-t border-[color:var(--rule)]">
+  <div class="max-w-6xl mx-auto px-5 py-8 text-sm text-[color:var(--ink-3)] flex flex-wrap gap-x-8 gap-y-2 justify-between">
+    <p>Hisaab is an independent tool, not affiliated with any broker or exchange. Rates checked December 2026.</p>
+    <p>Open source · <a class="link" href="https://github.com/A07aanya/hisaab">GitHub</a></p>
+  </div>
+</footer>
+
+<script id="engine">
+/*ENGINE*/
+</script>
+<script>
+(() => {
+const H = Hisaab;
+const $ = s => document.querySelector(s);
+const inr0 = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 });
+const inr2 = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const MINUS = '−';
+const money = (v, dp = 0) => { const a = Math.abs(v), s = (dp ? inr2 : inr0).format(dp ? a : Math.round(a)); return (v < -0.0049 && Math.round(Math.abs(v) * (dp ? 100 : 1)) !== 0 ? MINUS : '') + '₹' + s; };
+const signed = v => (v > 0.5 ? '+' : '') + money(v);
+const cls = v => v > 0.5 ? 'pos' : v < -0.5 ? 'neg' : '';
+const pctf = (v, d = 1) => (v * 100).toFixed(d) + '%';
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+const state = { trades: null, res: null, fy: null, plan: 'zerodha', settlements: {}, tab: 'statement', fileName: '' };
+
+/* ---------- tooltip ---------- */
+const tip = $('#tip');
+document.addEventListener('mousemove', e => {
+  const t = e.target.closest('[data-tip]');
+  if (!t) { tip.style.opacity = 0; return; }
+  tip.innerHTML = t.getAttribute('data-tip');
+  tip.style.opacity = 1;
+  const x = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8);
+  tip.style.left = x + 'px'; tip.style.top = (e.clientY + 14) + 'px';
+});
+
+/* ---------- hero ledger (live from the sample) ---------- */
+function renderBahi() {
+  const r = H.analyze(H.parseTradebook(H.sampleCSV()).trades);
+  const st = H.statement(r, 'FY 2026-27').total;
+  const rows = [
+    ['', 'Profit before costs', st.gross],
+    ['STT', 'Securities transaction tax', -st.stt],
+    ['Exch', 'Exchange transaction charges', -st.txn],
+    ['Brkg', 'Brokerage', -st.brokerage],
+    ['GST', 'GST on brokerage and fees', -st.gst],
+    ['Stamp', 'Stamp duty and SEBI fee', -(st.stamp + st.sebi)],
+    ['DP', 'Depository charges', -st.dp],
+  ];
+  const el = $('#bahi');
+  el.innerHTML = rows.map(([k, l, v], i) => `<div class="bahi-row in" style="animation-delay:${200 + i * 140}ms"><span class="k">${k}</span><span class="l">${l}</span><span class="num font-medium ${cls(v)}">${signed(v)}</span></div>`).join('') +
+    `<div class="bahi-row in" style="animation-delay:${200 + rows.length * 140 + 180}ms"><span class="k"></span><span class="l display font-bold text-lg">What you kept</span><span class="num display font-bold text-xl total-line ${cls(st.net)}">${signed(st.net)}</span></div>`;
+}
+
+/* ---------- load ---------- */
+function load(text, name) {
+  const p = H.parseTradebook(text);
+  const err = $('#err');
+  if (!p.trades.length) { err.textContent = p.errors[0] || 'No trades found in that file. Check that it is the tradebook CSV, not the P&L or ledger report.'; err.classList.remove('hidden'); return; }
+  err.classList.add('hidden');
+  state.trades = p.trades; state.skipped = p.skipped; state.fileName = name; state.settlements = {};
+  state.res = null; state.fy = null; recompute();
+  $('#results').classList.remove('hidden');
+  ['#hero', '#facts', '#leaves'].forEach(s => $(s).classList.add('hidden'));
+  window.scrollTo({ top: 0 });
+}
+function recompute() {
+  const plan = H.PLANS[state.plan];
+  state.res = H.analyze(state.trades, { plan, settlements: state.settlements, settleDate: null });
+  const fys = state.res.fys;
+  if (!state.fy || !fys.includes(state.fy)) {
+    // default: latest FY that has closed trades
+    const withClosed = fys.filter(f => state.res.closed.some(c => H.fyOf(c.exitDate) === f));
+    state.fy = withClosed[withClosed.length - 1] || fys[fys.length - 1];
+  }
+  $('#fy').innerHTML = fys.map(f => `<option ${f === state.fy ? 'selected' : ''}>${f}</option>`).join('');
+  render();
+}
+$('#file').addEventListener('change', e => { const f = e.target.files[0]; if (f) f.text().then(t => load(t, f.name)); e.target.value = ''; });
+$('#sample').addEventListener('click', () => load(H.sampleCSV(), 'sample-tradebook.csv (fictional)'));
+$('#tpl').addEventListener('click', e => { e.preventDefault(); download('hisaab-template.csv', H.TEMPLATE); });
+const drop = $('#drop');
+['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if (f) f.text().then(t => load(t, f.name)); });
+$('#fy').addEventListener('change', e => { state.fy = e.target.value; render(); });
+$('#plan').innerHTML = Object.entries(H.PLANS).map(([k, p]) => `<option value="${k}">${p.label}</option>`).join('');
+$('#plan').addEventListener('change', e => { state.plan = e.target.value; recompute(); });
+$('#again').addEventListener('click', () => { $('#results').classList.add('hidden'); ['#hero', '#facts', '#leaves'].forEach(s => $(s).classList.remove('hidden')); window.scrollTo({ top: 0 }); });
+
+function download(name, text) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' })); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+/* ---------- render ---------- */
+const TABS = [['statement', 'Statement'], ['tax', 'Tax'], ['behaviour', 'Habits'], ['open', 'Open positions']];
+function render() {
+  const { res, fy } = state;
+  const st = H.statement(res, fy);
+  $('#fileMeta').textContent = `${state.fileName} · ${inr0.format(res.tradeCount)} fills${state.skipped ? `, ${state.skipped} rows skipped` : ''}`;
+  $('#headline').innerHTML = `In ${fy} you made <span class="num ${cls(st.total.gross)}">${signed(st.total.gross)}</span> before costs and kept <span class="num ${cls(st.total.net)}">${signed(st.total.net)}</span>.`;
+
+  const w = [];
+  const fno = res.open.filter(o => o.kind === 'FUT' || o.kind === 'OPT');
+  if (fno.length) w.push(`${fno.length} F&amp;O position${fno.length > 1 ? 's have' : ' has'} no closing trade. If ${fno.length > 1 ? 'they' : 'it'} expired, enter the settlement price under <button class="link" data-go="open">Open positions</button> so the loss or profit is counted.`);
+  if (res.unmatched.length) w.push(`${res.unmatched.length} sale${res.unmatched.length > 1 ? 's' : ''} of shares bought before this file starts (${[...new Set(res.unmatched.map(u => u.sym))].slice(0, 4).join(', ')}). Add the earlier tradebook so the cost is known; until then ${res.unmatched.length > 1 ? 'they are' : 'it is'} left out of tax.`);
+  $('#warnings').innerHTML = w.map(x => `<p class="flex gap-3 items-start text-[0.95rem] bg-[color:var(--sheet)] border-l-4 border-[color:var(--mark)] rounded-r-lg px-4 py-3 mb-2"><span aria-hidden="true">!</span><span>${x}</span></p>`).join('');
+  document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { state.tab = b.dataset.go; render(); });
+
+  $('#tabs').innerHTML = TABS.map(([k, l]) => `<button class="tab" role="tab" aria-selected="${state.tab === k}" data-tab="${k}">${l}${k === 'open' && res.open.length ? ` <span class="chip ml-1 !py-0">${res.open.length}</span>` : ''}</button>`).join('');
+  document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { state.tab = b.dataset.tab; render(); });
+  const P = { statement: panelStatement, tax: panelTax, behaviour: panelBehaviour, open: panelOpen }[state.tab] || panelStatement;
+  $('#panels').innerHTML = P(st);
+  if (state.tab === 'open') bindOpen();
+  if (state.tab === 'tax') $('#exportLots').onclick = exportLots;
+}
+
+/* Statement */
+function panelStatement(st) {
+  const t = st.total;
+  const parts = [['STT', t.stt, 'Securities transaction tax'], ['Brokerage', t.brokerage, 'Brokerage'], ['Exchange', t.txn, 'Exchange transaction charges'], ['GST', t.gst, 'GST'], ['Stamp + SEBI', t.stamp + t.sebi, 'Stamp duty and SEBI fee'], ['DP', t.dp, 'Depository charges']].filter(p => p[1] > 0.5);
+  const share = t.gross > 0 ? t.charges / t.gross : null;
+  const rows = H.KINDS.filter(k => st[k].trades || Math.abs(st[k].gross) > 0).map(k => {
+    const s = st[k];
+    return `<tr><td>${H.KIND_LABEL[k]}</td><td class="num">${inr0.format(s.trades)}</td><td class="num">${money(s.turnover)}</td><td class="num ${cls(s.gross)}">${signed(s.gross)}</td><td class="num neg">${money(-s.charges)}</td><td class="num font-semibold ${cls(s.net)}">${signed(s.net)}</td><td class="num">${s.gross > 0.5 ? pctf(s.charges / s.gross, 0) : '—'}</td></tr>`;
+  }).join('');
+  return `
+  <div class="grid lg:grid-cols-[1.25fr_.75fr] gap-10">
+    <div>
+      <h3 class="display font-bold text-xl">From price movement to money kept</h3>
+      <p class="text-[color:var(--ink-2)] mt-1 text-[0.95rem]">Realised profit or loss for trades closed in ${state.fy}, then every charge paid in the year.</p>
+      <div class="mt-5">${waterfall(t.gross, parts, t.net)}</div>
+    </div>
+    <div class="space-y-6">
+      <div><p class="text-sm text-[color:var(--ink-3)]">Charges paid</p><p class="display font-bold text-3xl num neg">${money(-t.charges)}</p>
+        <p class="text-[0.95rem] text-[color:var(--ink-2)] mt-1">${share != null ? `That is <span class="mark">${pctf(share, 0)} of your pre-cost profit</span>.` : `Paid on top of a pre-cost loss of ${money(t.gross)}.`} STT alone was ${money(t.stt)}.</p></div>
+      <div><p class="text-sm text-[color:var(--ink-3)]">Traded value</p><p class="display font-bold text-3xl num">${money(t.turnover)}</p>
+        <p class="text-[0.95rem] text-[color:var(--ink-2)] mt-1">Across ${inr0.format(t.trades)} fills. Every ₹1 lakh traded cost ${money(t.turnover ? t.charges / t.turnover * 1e5 : 0, 2)} in charges.</p></div>
+    </div>
+  </div>
+  <div class="mt-10 overflow-x-auto">
+    <table class="ledger"><thead><tr><th>Segment</th><th>Fills</th><th>Traded value</th><th>Before costs</th><th>Charges</th><th>Kept</th><th>Charges ÷ profit</th></tr></thead>
+    <tbody>${rows}</tbody>
+    <tfoot><tr class="sum"><td>Total</td><td class="num">${inr0.format(t.trades)}</td><td class="num">${money(t.turnover)}</td><td class="num ${cls(t.gross)}">${signed(t.gross)}</td><td class="num neg">${money(-t.charges)}</td><td class="num ${cls(t.net)}">${signed(t.net)}</td><td class="num">${share != null ? pctf(share, 0) : '—'}</td></tr></tfoot></table>
+  </div>
+  <p class="mt-4 text-sm text-[color:var(--ink-3)]">Charges are counted in the year they were paid, including on positions still open. Unrealised gains on open positions are not included.</p>`;
+}
+function waterfall(gross, parts, net) {
+  const narrow = innerWidth < 640, W = narrow ? 380 : 640, rowH = 38, padL = narrow ? 96 : 120, padR = narrow ? 80 : 92, H_ = (parts.length + 2) * rowH + 8;
+  const vals = [gross]; let run = gross; for (const p of parts) { run -= p[1]; vals.push(run); }
+  const lo = Math.min(0, ...vals, net), hi = Math.max(0, ...vals, gross);
+  const x = v => padL + (v - lo) / (hi - lo || 1) * (W - padL - padR);
+  let y = 4, s = '', cur = gross;
+  const bar = (a, b, color, label, val, tipTxt, bold) => {
+    const x0 = Math.min(x(a), x(b)), w = Math.max(2, Math.abs(x(b) - x(a)));
+    const r = `<g data-tip="${esc(tipTxt)}"><rect x="0" y="${y}" width="${W}" height="${rowH}" fill="transparent"/>
+      <text x="${padL - 12}" y="${y + rowH / 2 + 5}" text-anchor="end" font-size="13" fill="var(--ink-2)" ${bold ? 'font-weight="600" fill="var(--ink)"' : ''}>${label}</text>
+      <rect x="${x0}" y="${y + 8}" width="${w}" height="${rowH - 16}" rx="4" fill="${color}"/>
+      <text x="${Math.max(x(a), x(b)) + 8}" y="${y + rowH / 2 + 5}" font-size="13" class="num" fill="var(--ink)" ${bold ? 'font-weight="600"' : ''}>${val}</text></g>`;
+    y += rowH; return r;
+  };
+  s += bar(0, gross, gross >= 0 ? 'var(--green)' : 'var(--red)', 'Before costs', signed(gross), `Realised P&amp;L before charges: ${signed(gross)}`, true);
+  for (const [label, v, full] of parts) { s += bar(cur, cur - v, 'var(--red)', label, money(-v), `${full}: ${money(-v, 2)}`); cur -= v; }
+  s += bar(0, net, net >= 0 ? 'var(--green)' : 'var(--red)', 'Kept', signed(net), `Net after all charges: ${signed(net)}`, true);
+  const zx = x(0);
+  return `<svg viewBox="0 0 ${W} ${H_}" class="w-full h-auto" role="img" aria-label="Waterfall from profit before costs to money kept">
+    <line x1="${zx}" x2="${zx}" y1="0" y2="${H_}" stroke="var(--ink)" stroke-width="1"/>${s}</svg>`;
+}
+
+/* Tax */
+function panelTax() {
+  const tx = H.taxReport(state.res, state.fy);
+  const lots = tx.lots;
+  const row = (l, v, note = '', c = '') => `<div class="flex justify-between gap-6 py-2.5 border-b border-[color:var(--rule)]"><span>${l}${note ? `<span class="block text-sm text-[color:var(--ink-3)]">${note}</span>` : ''}</span><span class="num font-medium whitespace-nowrap ${c}">${v}</span></div>`;
+  const ltTaxable = tx.taxable.LT125 + tx.taxable.LT10, stTaxable = tx.taxable.ST20 + tx.taxable.ST15;
+  return `
+  <div class="grid lg:grid-cols-2 gap-10">
+    <div>
+      <h3 class="display font-bold text-xl">Capital gains on delivery shares</h3>
+      <div class="mt-3">
+        ${row('Short-term (12 months or less)', signed(tx.rawST), 'After brokerage and fees; STT not deducted', cls(tx.rawST))}
+        ${row('Long-term (more than 12 months)', signed(tx.rawLT), '', cls(tx.rawLT))}
+        ${row('LTCG exemption used', money(tx.exemptionUsed), `Up to ${money(tx.exemption)} a year`)}
+        ${row('Taxable STCG after set-off', money(stTaxable), tx.taxable.ST15 ? 'Includes sales before 23 Jul 2024 at 15%' : 'At 20%')}
+        ${row('Taxable LTCG after set-off', money(ltTaxable), tx.taxable.LT10 ? 'Includes sales before 23 Jul 2024 at 10%' : 'At 12.5%')}
+        <div class="flex justify-between gap-6 pt-3"><span class="font-semibold">Estimated tax on capital gains</span><span class="num display font-bold text-2xl">${money(tx.tax)}</span></div>
+        <p class="text-sm text-[color:var(--ink-3)] mt-1">Plus 4% health and education cess, and surcharge if your income is above ₹50 lakh.</p>
+        ${tx.carryForward.st + tx.carryForward.lt > 0.5 ? `<p class="mt-3 text-[0.95rem]">Losses to carry forward (up to 8 years, needs an ITR filed on time): short-term ${money(tx.carryForward.st)}, long-term ${money(tx.carryForward.lt)}.</p>` : ''}
+        ${tx.grandfatherCount ? `<p class="mt-3 text-[0.95rem]">${tx.grandfatherCount} lot(s) were bought before 1 Feb 2018. Their cost can be stepped up to the 31 Jan 2018 price, which this estimate does not do.</p>` : ''}
+      </div>
+    </div>
+    <div>
+      <h3 class="display font-bold text-xl">Business income</h3>
+      <div class="mt-3">
+        ${row('Intraday equity (speculative)', signed(tx.intraday), 'Taxed at your slab rate. Losses only set off against speculative gains.', cls(tx.intraday))}
+        ${row('Futures and options (non-speculative)', signed(tx.fno), 'Taxed at your slab rate. All charges, including STT, are deductible.', cls(tx.fno))}
+        ${row('F&amp;O turnover for audit purposes', money(tx.fnoTurnover), `Sum of absolute profit and loss across ${inr0.format(tx.fnoTrades)} closed trades`)}
+      </div>
+      <p class="mt-4 text-[0.95rem] text-[color:var(--ink-2)]">Business income goes in ITR-3. If F&amp;O turnover crosses ₹10 crore, or you declare a loss and total income is above the basic exemption, a tax audit may apply. Check with your CA.</p>
+    </div>
+  </div>
+  <div class="mt-10 flex flex-wrap items-center justify-between gap-3">
+    <h3 class="display font-bold text-xl">Matched lots (${lots.length})</h3>
+    <div class="flex gap-2 no-print"><button class="btn btn-line btn-sm" id="exportLots" ${lots.length ? '' : 'disabled'}>Export lots CSV</button><button class="btn btn-line btn-sm" onclick="print()">Print report</button></div>
+  </div>
+  ${lots.length ? `<div class="mt-4 overflow-x-auto max-h-[460px] overflow-y-auto"><table class="ledger"><thead class="sticky top-0 bg-[color:var(--sheet)]"><tr><th>Share</th><th>Qty</th><th>Bought</th><th>Sold</th><th>Days</th><th>Type</th><th>Cost</th><th>Sale value</th><th>Expenses</th><th>Gain</th></tr></thead><tbody>
+    ${lots.map(l => `<tr><td>${esc(l.sym)}</td><td class="num">${inr0.format(l.qty)}</td><td class="num">${l.entryDate}</td><td class="num">${l.exitDate}</td><td class="num">${l.days}</td><td>${l.term}</td><td class="num">${money(l.buyValue, 2)}</td><td class="num">${money(l.sellValue, 2)}</td><td class="num">${money(l.expenses, 2)}</td><td class="num font-medium ${cls(l.gain)}">${money(l.gain, 2)}</td></tr>`).join('')}
+  </tbody></table></div>` : `<p class="mt-3 text-[color:var(--ink-2)]">No delivery shares were sold in ${state.fy}.</p>`}`;
+}
+function exportLots() {
+  const tx = H.taxReport(state.res, state.fy);
+  const head = ['symbol', 'quantity', 'buy_date', 'sell_date', 'holding_days', 'type', 'buy_price', 'sell_price', 'cost_of_acquisition', 'sale_value', 'transfer_expenses_ex_stt', 'gain', 'pre_2018_buy'];
+  const lines = tx.lots.map(l => [l.sym, l.qty, l.entryDate, l.exitDate, l.days, l.term, l.entryPrice.toFixed(2), l.exitPrice.toFixed(2), l.buyValue.toFixed(2), l.sellValue.toFixed(2), l.expenses.toFixed(2), l.gain.toFixed(2), l.grandfather ? 'yes' : 'no'].join(','));
+  download(`hisaab-capital-gains-${state.fy.replace(/\s/g, '')}.csv`, [head.join(','), ...lines].join('\n'));
+}
+
+/* Behaviour */
+function panelBehaviour() {
+  const b = H.behaviour(state.res, state.fy);
+  if (!b) return `<p class="text-[color:var(--ink-2)]">No intraday or F&amp;O trades closed in ${state.fy}. Habits are read from short-term trades.</p>`;
+  const F = [];
+  const sev = (score, html, tone) => F.push({ score, html, tone });
+  if (b.revenge.n >= 3) sev(Math.abs(Math.min(0, b.revenge.net)) + 1, `<strong>${b.revenge.n} trades were opened within 15 minutes of closing a loss.</strong> They won ${pctf(b.revenge.winRate, 0)} of the time and returned ${signed(b.revenge.net)} in all, an average of ${signed(b.revengeAvg)} each. Your other trades averaged ${signed(b.othersAvg)}.`, b.revenge.net < 0 ? 'red' : 'green');
+  if (b.sizeUp >= 3) sev(b.sizeUp * 100, `<strong>${b.sizeUp} times you traded more than 1.5× your previous size right after a loss.</strong> Raising size to win it back is the pattern SEBI's study links to the largest losses.`, 'red');
+  if (b.costFlips.n) sev(b.costFlips.charges, `<strong>${b.costFlips.n} trades were winners on price and losers after costs.</strong> They made ${money(b.costFlips.gross)} before charges and paid ${money(b.costFlips.charges)}.`, 'red');
+  if (b.breakevenWinRate != null) sev(Math.abs(b.netTotal), `<strong>You win ${pctf(b.winRate, 0)} of trades. With your average win (${money(b.avgWin)}) and average loss (${money(b.avgLoss)}), you need ${pctf(b.breakevenWinRate, 0)} to break even.</strong> ${b.winRate >= b.breakevenWinRate ? 'You are above that line.' : 'You are below it, so more trades means more loss.'}`, b.winRate >= b.breakevenWinRate ? 'green' : 'red');
+  if (b.busy.days >= 3 && b.calm.days >= 3) sev(Math.abs(b.busy.avg - b.calm.avg) * b.busy.days, `<strong>On your ${b.busy.days} busiest days (${b.busy.cut}+ trades) you averaged ${signed(b.busy.avg)} a day</strong>, against ${signed(b.calm.avg)} on the other ${b.calm.days} days.`, b.busy.avg < b.calm.avg ? 'red' : 'green');
+  const worstHold = [...b.hold].filter(h => h.n >= 5).sort((a, c) => a.net - c.net)[0];
+  if (worstHold && worstHold.net < 0) sev(Math.abs(worstHold.net), `<strong>Trades held ${worstHold.label.toLowerCase()} lost ${money(Math.abs(worstHold.net))}</strong> across ${worstHold.n} trades, a win rate of ${pctf(worstHold.winRate, 0)}.`, 'red');
+  F.sort((a, c) => c.score - a.score);
+  const kpi = (label, val, sub, c = '') => `<div class="py-4 md:py-0 md:px-6 first:md:pl-0"><p class="text-sm text-[color:var(--ink-3)]">${label}</p><p class="display font-bold text-2xl num ${c}">${val}</p><p class="text-sm text-[color:var(--ink-2)]">${sub}</p></div>`;
+  return `
+  <div class="grid grid-cols-2 md:grid-cols-4 md:divide-x divide-[color:var(--rule)] gap-y-2">
+    ${kpi('Closed trades', inr0.format(b.n), 'Intraday and F&amp;O')}
+    ${kpi('Win rate', pctf(b.winRate, 0), b.breakevenWinRate != null ? `Breakeven ${pctf(b.breakevenWinRate, 0)}` : '', b.breakevenWinRate != null ? (b.winRate >= b.breakevenWinRate ? 'pos' : 'neg') : '')}
+    ${kpi('Worst run', `${b.maxStreak} losses`, 'In a row')}
+    ${kpi('Deepest drawdown', money(-b.maxDD), 'Peak to trough, after costs', 'neg')}
+  </div>
+  <div class="mt-10 grid lg:grid-cols-[1fr_1fr] gap-10">
+    <div>
+      <h3 class="display font-bold text-xl">What stands out</h3>
+      <p class="text-[0.95rem] text-[color:var(--ink-2)] mt-1">Ordered by how much money each pattern moved. All figures are after charges.</p>
+      <div class="mt-2 ruled">${F.map(f => `<div class="finding"><span class="bar" style="background:var(--${f.tone === 'red' ? 'red' : 'green'})"></span><p>${f.html}</p></div>`).join('') || '<p class="py-4">No strong patterns in this year’s trades.</p>'}</div>
+    </div>
+    <div class="space-y-10">
+      <div><h3 class="display font-bold text-xl">Running total after costs</h3><div class="mt-4">${lineChart(b.daily)}</div></div>
+      <div><h3 class="display font-bold text-xl">Result by entry time</h3><p class="text-[0.95rem] text-[color:var(--ink-2)] mt-1">Net result of trades opened in each hour.</p><div class="mt-4">${hourBars(b.byHour)}</div></div>
+    </div>
+  </div>
+  <div class="mt-10 overflow-x-auto"><h3 class="display font-bold text-xl mb-3">Result by holding time</h3>
+    <table class="ledger"><thead><tr><th>Held for</th><th>Trades</th><th>Win rate</th><th>Net result</th></tr></thead><tbody>
+    ${b.hold.filter(h => h.n).map(h => `<tr><td>${h.label}</td><td class="num">${h.n}</td><td class="num">${pctf(h.winRate, 0)}</td><td class="num ${cls(h.net)}">${signed(h.net)}</td></tr>`).join('')}
+    </tbody></table></div>`;
+}
+function lineChart(daily) {
+  if (daily.length < 2) return '<p class="text-[color:var(--ink-2)]">Not enough trading days to draw a line.</p>';
+  const W = innerWidth < 640 ? 380 : 560, H_ = innerWidth < 640 ? 240 : 220, pl = 64, pr = 12, pt = 12, pb = 26;
+  const ys = daily.map(d => d.cum), lo = Math.min(0, ...ys), hi = Math.max(0, ...ys);
+  const x = i => pl + i / (daily.length - 1) * (W - pl - pr), y = v => pt + (hi - v) / (hi - lo || 1) * (H_ - pt - pb);
+  const path = daily.map((d, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(d.cum).toFixed(1)}`).join('');
+  const ticks = [lo, 0, hi].filter((v, i, a) => a.indexOf(v) === i && (v === 0 || Math.abs(y(v) - y(0)) > 16));
+  const last = daily[daily.length - 1];
+  const hits = daily.map((d, i) => `<rect x="${x(i) - (W - pl - pr) / daily.length / 2}" y="${pt}" width="${Math.max(2, (W - pl - pr) / daily.length)}" height="${H_ - pt - pb}" fill="transparent" data-tip="${d.date}<br>Day ${signed(d.net)} · Running ${signed(d.cum)}"/>`).join('');
+  return `<svg viewBox="0 0 ${W} ${H_}" class="w-full h-auto" role="img" aria-label="Cumulative net result by day">
+    ${ticks.map(v => `<line x1="${pl}" x2="${W - pr}" y1="${y(v)}" y2="${y(v)}" stroke="${v === 0 ? 'var(--ink)' : 'var(--rule)'}" stroke-width="1"/><text x="${pl - 8}" y="${y(v) + 4}" text-anchor="end" font-size="12" fill="var(--ink-3)">${money(v)}</text>`).join('')}
+    <path d="${path}" fill="none" stroke="${last.cum >= 0 ? 'var(--green)' : 'var(--red)'}" stroke-width="2" stroke-linejoin="round"/>
+    <circle cx="${x(daily.length - 1)}" cy="${y(last.cum)}" r="4" fill="${last.cum >= 0 ? 'var(--green)' : 'var(--red)'}" stroke="var(--sheet)" stroke-width="2"/>
+    <text x="${pl}" y="${H_ - 6}" font-size="12" fill="var(--ink-3)">${daily[0].date}</text><text x="${W - pr}" y="${H_ - 6}" text-anchor="end" font-size="12" fill="var(--ink-3)">${last.date}</text>
+    ${hits}</svg>`;
+}
+function hourBars(hours) {
+  const W = innerWidth < 640 ? 380 : 560, H_ = 200, pl = 64, pr = 8, pt = 10, pb = 26;
+  const vals = hours.map(h => h.net), lo = Math.min(0, ...vals), hi = Math.max(0, ...vals);
+  const y = v => pt + (hi - v) / (hi - lo || 1) * (H_ - pt - pb);
+  const bw = (W - pl - pr) / hours.length;
+  return `<svg viewBox="0 0 ${W} ${H_}" class="w-full h-auto" role="img" aria-label="Net result by entry hour">
+    <line x1="${pl}" x2="${W - pr}" y1="${y(0)}" y2="${y(0)}" stroke="var(--ink)"/>
+    ${[lo, hi].filter(v => v).map(v => `<text x="${pl - 8}" y="${y(v) + 4}" text-anchor="end" font-size="12" fill="var(--ink-3)">${money(v)}</text>`).join('')}
+    ${hours.map((h, i) => { const x0 = pl + i * bw + 3, top = Math.min(y(h.net), y(0)), hgt = Math.max(2, Math.abs(y(h.net) - y(0)));
+      return `<g data-tip="${h.hour}:00–${h.hour}:59<br>${h.n} trades · ${signed(h.net)}"><rect x="${pl + i * bw}" y="${pt}" width="${bw}" height="${H_ - pt - pb}" fill="transparent"/><rect x="${x0}" y="${top}" width="${bw - 6}" height="${hgt}" rx="4" fill="${h.net >= 0 ? 'var(--green)' : 'var(--red)'}"/>
+      <text x="${x0 + (bw - 6) / 2}" y="${H_ - 8}" text-anchor="middle" font-size="12" fill="var(--ink-3)">${h.hour > 12 ? h.hour - 12 : h.hour}${h.hour >= 12 ? 'pm' : 'am'}</text></g>`; }).join('')}
+  </svg>`;
+}
+
+/* Open positions */
+function panelOpen() {
+  const o = state.res.open;
+  if (!o.length) return `<p class="text-[color:var(--ink-2)]">Every position in this file is closed.</p>`;
+  const fno = o.filter(p => p.kind !== 'EQD'), eq = o.filter(p => p.kind === 'EQD');
+  return `
+  ${fno.length ? `<h3 class="display font-bold text-xl">F&amp;O without a closing trade</h3>
+  <p class="text-[0.95rem] text-[color:var(--ink-2)] mt-1 max-w-[70ch]">Contracts that expire are settled by the exchange, so no sell or buy appears in the tradebook. Enter the settlement price from the contract note: 0 for an option that expired worthless, the closing price for one that expired in the money.</p>
+  <div class="overflow-x-auto mt-4"><table class="ledger"><thead><tr><th>Contract</th><th>Position</th><th>Avg price</th><th>Opened</th><th>Settlement price</th></tr></thead><tbody>
+  ${fno.map(p => `<tr><td>${esc(p.sym)}</td><td class="num">${p.qty > 0 ? 'Long' : 'Short'} ${inr0.format(Math.abs(p.qty))}</td><td class="num">${money(p.avg, 2)}</td><td class="num">${p.since}</td>
+    <td><input aria-label="Settlement price for ${esc(p.sym)}" data-key="${esc(p.key)}" type="number" min="0" step="0.05" inputmode="decimal" class="w-28 text-right border-[1.5px] border-[color:var(--rule-2)] rounded-md px-2 py-1 bg-[color:var(--sheet)]" placeholder="0.00"></td></tr>`).join('')}
+  </tbody></table></div>
+  <button class="btn btn-ink btn-sm mt-4" id="applySettle">Count these settlements</button>` : ''}
+  ${eq.length ? `<h3 class="display font-bold text-xl ${fno.length ? 'mt-10' : ''}">Shares still held</h3>
+  <div class="overflow-x-auto mt-4"><table class="ledger"><thead><tr><th>Share</th><th>Quantity</th><th>Avg cost</th><th>Invested</th><th>First bought</th></tr></thead><tbody>
+  ${eq.map(p => `<tr><td>${esc(p.sym)}</td><td class="num">${inr0.format(p.qty)}</td><td class="num">${money(p.avg, 2)}</td><td class="num">${money(p.avg * p.qty)}</td><td class="num">${p.since}</td></tr>`).join('')}
+  </tbody></table></div>` : ''}`;
+}
+function bindOpen() {
+  const b = $('#applySettle'); if (!b) return;
+  b.onclick = () => {
+    document.querySelectorAll('[data-key]').forEach(i => { if (i.value !== '') state.settlements[i.dataset.key] = { price: +i.value }; });
+    recompute();
+  };
+}
+
+/* Calculator */
+function calcHTML(id) {
+  const today = new Date().toISOString().slice(0, 10);
+  return `
+  <div class="grid lg:grid-cols-[.9fr_1.1fr] gap-10">
+    <div>
+      <h3 class="display font-bold text-xl">Cost of one trade, before you place it</h3>
+      <p class="text-[0.95rem] text-[color:var(--ink-2)] mt-1">Every charge on a buy and sell, and the price you need just to break even.</p>
+      <form class="mt-5 grid grid-cols-2 gap-4" id="calc-${id}" onsubmit="return false">
+        <label class="field col-span-2">Segment<select name="kind"><option value="OPT">Options</option><option value="FUT">Futures</option><option value="EQI">Equity intraday</option><option value="EQD">Equity delivery</option></select></label>
+        <label class="field">Exchange<select name="exch"><option>NSE</option><option>BSE</option></select></label>
+        <label class="field">Quantity<input name="qty" type="number" min="1" step="1" value="65" inputmode="numeric"></label>
+        <label class="field">Buy price<input name="buy" type="number" min="0" step="0.05" value="120" inputmode="decimal"></label>
+        <label class="field">Sell price<input name="sell" type="number" min="0" step="0.05" value="126" inputmode="decimal"></label>
+        <label class="field">Trade date<input name="date" type="date" value="${today}"></label>
+        <label class="field">Brokerage<select name="plan">${Object.entries(H.PLANS).map(([k, p]) => `<option value="${k}" ${k === state.plan ? 'selected' : ''}>${p.label}</option>`).join('')}</select></label>
+      </form>
+    </div>
+    <div id="calcOut-${id}" aria-live="polite"></div>
+  </div>`;
+}
+function bindCalc(id) {
+  const f = $(`#calc-${id}`), out = $(`#calcOut-${id}`);
+  const run = () => {
+    const d = Object.fromEntries(new FormData(f));
+    const qty = +d.qty, buy = +d.buy, sell = +d.sell;
+    if (!(qty > 0) || !(buy > 0) || !(sell >= 0) || !d.date) { out.innerHTML = '<p class="text-[color:var(--ink-2)] pt-2">Enter a quantity, buy price and sell price.</p>'; return; }
+    const q = H.quote({ kind: d.kind, exch: d.exch, qty, buy, sell, date: d.date, plan: H.PLANS[d.plan] });
+    const L = [['Brokerage', q.parts.brokerage], ['STT', q.parts.stt], ['Exchange transaction', q.parts.txn], ['GST', q.parts.gst], ['SEBI fee', q.parts.sebi], ['Stamp duty', q.parts.stamp], ['DP charge', q.parts.dp]].filter(r => r[1] > 0.0049);
+    out.innerHTML = `<div class="bahi pt-[40px] pb-[12px]">
+      <div class="bahi-row"><span class="k"></span><span class="l">Price gain</span><span class="num font-medium ${cls(q.gross)}">${money(q.gross, 2)}</span></div>
+      ${L.map(([l, v]) => `<div class="bahi-row"><span class="k"></span><span class="l">${l}</span><span class="num neg">${money(-v, 2)}</span></div>`).join('')}
+      <div class="bahi-row"><span class="k"></span><span class="l display font-bold">Net</span><span class="num display font-bold text-lg total-line ${cls(q.net)}">${money(q.net, 2)}</span></div>
+    </div>
+    <p class="mt-5 text-[1.05rem]">Breakeven sell price <strong class="num">${money(q.breakeven, 2)}</strong>, a move of <span class="mark num">${money(q.breakevenMove, 2)} (${pctf(q.breakevenMove / buy, 2)})</span> just to cover ${money(q.charges, 2)} in charges.</p>`;
+  };
+  f.addEventListener('input', run); run();
+}
+
+let wasNarrow = innerWidth < 640;
+addEventListener('resize', () => { const n = innerWidth < 640; if (n !== wasNarrow && state.res) { wasNarrow = n; render(); } });
+renderBahi();
+$('#calcStandalone').innerHTML = calcHTML('sa'); bindCalc('sa');
+})();
+</script>
+</body>
+</html>
